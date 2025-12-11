@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Event Booking App (Demo)</title>
+  <!-- Simple styles, responsive -->
+  <style>
+    :root{--accent:#4f46e5;--muted:#6b7280;--bg:#f8fafc}
+    *{box-sizing:border-box}
+    body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial; margin:0;background:var(--bg);color:#0f172a}
+    header{background:white;padding:14px 20px;display:flex;align-items:center;justify-content:space-between;box-shadow:0 1px 4px rgba(2,6,23,0.06);position:sticky;top:0;z-index:5}
+    header h1{font-size:18px;margin:0;color:var(--accent)}
+    .controls{display:flex;gap:10px;align-items:center}
+    button, .btn{background:var(--accent);color:white;border:0;padding:8px 12px;border-radius:8px;cursor:pointer}
+    .btn.secondary{background:transparent;color:var(--accent);border:1px solid rgba(79,70,229,0.12)}
+    .container{max-width:1100px;margin:24px auto;padding:0 16px}
+    .grid{display:grid;grid-template-columns:300px 1fr;gap:20px}
+    .card{background:white;border-radius:12px;padding:12px;box-shadow:0 1px 4px rgba(2,6,23,0.04)}
+
+    /* sidebar filters */
+    .filters h3{margin:0 0 8px 0}
+    .search input{width:100%;padding:8px;border-radius:8px;border:1px solid #e6edf3}
+    .select, .checkbox{display:block;margin:8px 0}
+
+    /* event list */
+    .events-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+    .event{padding:12px;border-radius:10px;background:linear-gradient(180deg,#fff,#fbfdff);border:1px solid #eef2ff}
+    .event h4{margin:0 0 6px 0}
+    .meta{font-size:13px;color:var(--muted);margin-bottom:8px}
+    .tags{display:flex;gap:6px;flex-wrap:wrap}
+    .tag{background:#eef2ff;color:var(--accent);padding:4px 8px;border-radius:999px;font-size:12px}
+
+    /* modal */
+    .modal-backdrop{position:fixed;inset:0;background:rgba(2,6,23,0.4);display:flex;align-items:center;justify-content:center;z-index:50}
+    .modal{width:520px;max-width:96%;background:white;padding:18px;border-radius:12px}
+    .row{display:flex;gap:8px}
+    .row .col{flex:1}
+    input,select,textarea{width:100%;padding:10px;border-radius:8px;border:1px solid #e6edf3}
+
+    /* ticket display */
+    .ticket{display:flex;gap:12px;align-items:center}
+    .ticket .info{flex:1}
+    .small{font-size:13px;color:var(--muted)}
+
+    footer{margin:32px 0;text-align:center;color:var(--muted)}
+
+    @media (max-width:800px){.grid{grid-template-columns:1fr} .controls{gap:6px}}
+  </style>
+  <!-- QRCode library CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body>
+  <header>
+    <h1>EventBook • Demo</h1>
+    <div class="controls">
+      <div id="userArea"></div>
+      <button id="btnRegister" class="btn">Register / Login</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="grid">
+      <aside class="card filters">
+        <div class="search">
+          <label><strong>Search</strong></label>
+          <input id="searchInput" placeholder="Search events by title or location" />
+        </div>
+        <div style="margin-top:12px">
+          <label><strong>Category</strong></label>
+          <select id="categoryFilter" class="select">
+            <option value="all">All</option>
+          </select>
+        </div>
+        <div style="margin-top:12px">
+          <label><strong>Date</strong></label>
+          <input type="date" id="dateFilter" />
+        </div>
+        <div style="margin-top:12px">
+          <label><strong>Free / Paid</strong></label>
+          <select id="priceFilter" class="select">
+            <option value="all">All</option>
+            <option value="free">Free</option>
+            <option value="paid">Paid</option>
+          </select>
+        </div>
+        <div style="margin-top:12px;display:flex;gap:8px;justify-content:space-between;align-items:center">
+          <button id="btnClear" class="btn secondary">Clear</button>
+        </div>
+      </aside>
+
+      <section>
+        <div class="card" style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center">
+          <div>
+            <strong>Upcoming Events</strong>
+            <div class="small">Browse, filter and book tickets. This is a running demo using localStorage.</div>
+          </div>
+          <div style="display:flex;gap:8px">
+            <button id="btnMyTickets" class="btn secondary">My Tickets</button>
+            <button id="btnAddSample" class="btn">Load Sample Data</button>
+          </div>
+        </div>
+
+        <div id="eventsContainer" class="events-list"></div>
+      </section>
+    </div>
+
+    <!-- modal for register / login / booking -->
+    <div id="modal" style="display:none" class="modal-backdrop">
+      <div class="modal" role="dialog">
+        <div id="modalContent"></div>
+        <div style="text-align:right;margin-top:12px">
+          <button id="modalClose" class="btn secondary">Close</button>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <footer>
+    Built for demo — data stored locally in your browser (localStorage).
+  </footer>
+
+  <script>
+    /* --------- Simple Demo Data & Storage --------- */
+    const SAMPLE_EVENTS = [
+      {id:'e1',title:'Indie Rock Night',category:'Music',date:'2026-01-15',time:'19:00',location:'Blue Hall',price:500,free:false,desc:'Local indie bands.'},
+      {id:'e2',title:'Open Mic Evening',category:'Performing Arts',date:'2025-12-20',time:'18:00',location:'Community Cafe',price:0,free:true,desc:'Poetry, songs, comedy.'},
+      {id:'e3',title:'JavaScript Workshop',category:'Education',date:'2026-02-03',time:'10:00',location:'Tech Hub',price:1200,free:false,desc:'Intro to modern JS.'},
+      {id:'e4',title:'Art & Wine',category:'Exhibition',date:'2025-12-28',time:'17:00',location:'Gallery One',price:800,free:false,desc:'Local artists showcase.'},
+      {id:'e5',title:'Yoga in the Park',category:'Health',date:'2025-12-18',time:'07:00',location:'City Park',price:0,free:true,desc:'Morning yoga session.'}
+    ];
+
+    function getEvents(){
+      const raw = localStorage.getItem('events_v1');
+      return raw ? JSON.parse(raw) : [];
+    }
+    function setEvents(arr){ localStorage.setItem('events_v1',JSON.stringify(arr)); }
+
+    function getUsers(){ return JSON.parse(localStorage.getItem('users_v1')||'[]'); }
+    function setUsers(u){ localStorage.setItem('users_v1',JSON.stringify(u)); }
+
+    function getSession(){ return JSON.parse(localStorage.getItem('session_v1')||'null'); }
+    function setSession(s){ localStorage.setItem('session_v1',JSON.stringify(s)); }
+
+    function getTickets(){ return JSON.parse(localStorage.getItem('tickets_v1')||'[]'); }
+    function setTickets(t){ localStorage.setItem('tickets_v1',JSON.stringify(t)); }
+
+    /* --------- Utilities --------- */
+    function uid(len=8){
+      // simple unique id
+      const chars = 'ABCDEFGHJKMNPQRSTUVWXY346789';
+      let out='';
+      for(let i=0;i<len;i++) out += chars[Math.floor(Math.random()*chars.length)];
+      return out + Date.now().toString(36).slice(-4);
+    }
+
+    function formatDate(d){
+      const dt = new Date(d);
+      return dt.toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'});
+    }
+
+    /* --------- Render UI --------- */
+    const eventsContainer = document.getElementById('eventsContainer');
+    const categoryFilter = document.getElementById('categoryFilter');
+    const priceFilter = document.getElementById('priceFilter');
+    const dateFilter = document.getElementById('dateFilter');
+    const searchInput = document.getElementById('searchInput');
+    const btnClear = document.getElementById('btnClear');
+    const btnRegister = document.getElementById('btnRegister');
+    const userArea = document.getElementById('userArea');
+    const modal = document.getElementById('modal');
+    const modalContent = document.getElementById('modalContent');
+    const modalClose = document.getElementById('modalClose');
+    const btnAddSample = document.getElementById('btnAddSample');
+    const btnMyTickets = document.getElementById('btnMyTickets');
+
+    btnAddSample.addEventListener('click',()=>{
+      setEvents(SAMPLE_EVENTS);
+      renderFilters(); renderEvents();
+      alert('Sample events added to local storage.');
+    });
+
+    btnClear.addEventListener('click',()=>{categoryFilter.value='all';priceFilter.value='all';dateFilter.value='';searchInput.value='';renderEvents();});
+
+    [searchInput,categoryFilter,priceFilter,dateFilter].forEach(el=>el.addEventListener('input',renderEvents));
+
+    modalClose.addEventListener('click',()=>{closeModal();});
+
+    function openModal(html){ modalContent.innerHTML = html; modal.style.display='flex'; }
+    function closeModal(){ modal.style.display='none'; modalContent.innerHTML=''; }
+
+    function renderFilters(){
+      const ev = getEvents();
+      const cats = Array.from(new Set(ev.map(e=>e.category))).sort();
+      categoryFilter.innerHTML = '<option value="all">All</option>' + cats.map(c=>`<option value="${c}">${c}</option>`).join('');
+    }
+
+    function eventCard(e){
+      return `
+        <div class="event" data-id="${e.id}">
+          <h4>${e.title}</h4>
+          <div class="meta">${formatDate(e.date)} • ${e.time} • ${e.location}</div>
+          <div class="tags"><span class="tag">${e.category}</span>${e.free?'<span class="tag">Free</span>':''}</div>
+          <p class="small" style="margin-top:8px">${e.desc}</p>
+          <div style="display:flex;gap:8px;margin-top:10px">
+            <button class="btn bookBtn" data-id="${e.id}">${e.free? 'Reserve':'Buy'}</button>
+            <button class="btn secondary" data-id="${e.id}" id="details_${e.id}">Details</button>
+          </div>
+        </div>`;
+    }
+
+    function renderEvents(){
+      const all = getEvents();
+      const q = searchInput.value.trim().toLowerCase();
+      const cat = categoryFilter.value;
+      const price = priceFilter.value;
+      const date = dateFilter.value;
+
+      const filtered = all.filter(e=>{
+        if(cat!=='all' && e.category!==cat) return false;
+        if(price==='free' && !e.free) return false;
+        if(price==='paid' && e.free) return false;
+        if(date && e.date !== date) return false;
+        if(q){
+          const s = (e.title+' '+e.location+' '+e.desc).toLowerCase();
+          if(!s.includes(q)) return false;
+        }
+        return true;
+      }).sort((a,b)=> new Date(a.date) - new Date(b.date));
+
+      eventsContainer.innerHTML = filtered.map(eventCard).join('') || '<div class="card">No events found.</div>';
+
+      // attach handlers
+      document.querySelectorAll('.bookBtn').forEach(b=>b.addEventListener('click',()=>{
+        const id = b.dataset.id; openBooking(id);
+      }));
+      document.querySelectorAll('[id^="details_"]').forEach(b=>b.addEventListener('click',()=>{
+        const id = b.id.replace('details_',''); showDetails(id);
+      }));
+
+      renderUserArea();
+    }
+
+    /* --------- Registration & Session --------- */
+    btnRegister.addEventListener('click',()=>{ openRegister(); });
+
+    function openRegister(){
+      const html = `
+        <h3>Register / Login</h3>
+        <div style="margin-top:8px">
+          <label>Name</label>
+          <input id="regName" placeholder="Your full name" />
+          <label style="margin-top:8px">Email</label>
+          <input id="regEmail" placeholder="you@example.com" />
+          <div style="display:flex;gap:8px;margin-top:10px">
+            <button id="doRegister" class="btn">Register</button>
+            <button id="doLogin" class="btn secondary">Login (existing)</button>
+          </div>
+        </div>
+      `;
+      openModal(html);
+      document.getElementById('doRegister').addEventListener('click',()=>{
+        const name = document.getElementById('regName').value.trim();
+        const email = document.getElementById('regEmail').value.trim().toLowerCase();
+        if(!name||!email){ alert('Enter name and email'); return; }
+        const users = getUsers();
+        if(users.find(u=>u.email===email)){ alert('Already registered — please login.'); return; }
+        users.push({id:uid(6),name,email}); setUsers(users); setSession({id:users[users.length-1].id,email});
+        closeModal(); renderUserArea(); alert('Registered and logged in.');
+      });
+      document.getElementById('doLogin').addEventListener('click',()=>{
+        const email = document.getElementById('regEmail').value.trim().toLowerCase();
+        const users = getUsers();
+        const u = users.find(x=>x.email===email);
+        if(!u){ alert('No user found — register first.'); return; }
+        setSession({id:u.id,email:u.email}); closeModal(); renderUserArea(); alert('Logged in.');
+      });
+    }
+
+    function renderUserArea(){
+      const sess = getSession();
+      if(!sess){ userArea.innerHTML = '<span style="color:var(--muted)">Not signed in</span>'; return; }
+      const users = getUsers(); const u = users.find(x=>x.id===sess.id);
+      userArea.innerHTML = `<span style="font-weight:600">${u?u.name.split(' ')[0]:u?.email}</span> <button id="logoutBtn" class="btn secondary">Logout</button>`;
+      document.getElementById('logoutBtn').addEventListener('click',()=>{ localStorage.removeItem('session_v1'); renderUserArea(); });
+    }
+
+    /* --------- Booking & Tickets --------- */
+    function openBooking(eventId){
+      const sess = getSession();
+      if(!sess){ if(confirm('You must be signed in to book. Sign in now?')){ openRegister(); } return; }
+      const ev = getEvents().find(x=>x.id===eventId);
+      if(!ev){ alert('Event not found'); return; }
+      const html = `
+        <h3>Book: ${ev.title}</h3>
+        <div class="small">${formatDate(ev.date)} • ${ev.time} • ${ev.location}</div>
+        <p style="margin-top:8px">${ev.desc}</p>
+        <div style="display:flex;gap:8px;margin-top:12px;align-items:center">
+          <label style="min-width:90px">Quantity</label>
+          <input id="ticketQty" type="number" value="1" min="1" style="width:80px" />
+        </div>
+        <div style="margin-top:12px">Price: <strong>${ev.free? 'Free' : ('₹'+ev.price)}</strong></div>
+        <div style="margin-top:12px;text-align:right"><button id="doBook" class="btn">Confirm</button></div>
+      `;
+      openModal(html);
+      document.getElementById('doBook').addEventListener('click',()=>{
+        const qty = parseInt(document.getElementById('ticketQty').value)||1;
+        createTickets(ev, qty); closeModal();
+      });
+    }
+
+    function createTickets(ev, qty){
+      const sess = getSession(); const users = getUsers(); const user = users.find(u=>u.id===sess.id);
+      const tickets = getTickets();
+      const now = new Date().toISOString();
+      for(let i=0;i<qty;i++){
+        const ticketId = uid(7);
+        const ticket = {id:ticketId,eventId:ev.id,eventTitle:ev.title,ownerId:user.id,ownerName:user.name,ownerEmail:user.email,price:ev.price,created:now,date:ev.date,time:ev.time,location:ev.location};
+        tickets.push(ticket);
+      }
+      setTickets(tickets);
+      alert('Ticket(s) created — open My Tickets to view.');
+    }
+
+    function showDetails(id){
+      const ev = getEvents().find(x=>x.id===id); if(!ev) return;
+      const html = `
+        <h3>${ev.title}</h3>
+        <div class="small">${formatDate(ev.date)} • ${ev.time} • ${ev.location}</div>
+        <p style="margin-top:8px">${ev.desc}</p>
+        <div style="display:flex;gap:8px;margin-top:12px">
+          <button id="detailBook" class="btn">${ev.free? 'Reserve':'Buy'}</button>
+          <a id="addCalendar" class="btn secondary" href="#">Add to Calendar</a>
+        </div>
+      `;
+      openModal(html);
+      document.getElementById('detailBook').addEventListener('click',()=>openBooking(id));
+      document.getElementById('addCalendar').addEventListener('click',(evnt)=>{ evnt.preventDefault(); downloadICS(ev); });
+    }
+
+    btnMyTickets.addEventListener('click',()=>{ openMyTickets(); });
+
+    function openMyTickets(){
+      const sess = getSession(); if(!sess){ alert('Sign in to view tickets.'); return; }
+      const tickets = getTickets().filter(t=>t.ownerId===sess.id);
+      if(tickets.length===0) return openModal('<h3>My Tickets</h3><div class="small">No tickets yet.</div>');
+      let html = '<h3>My Tickets</h3>' + tickets.map(t=>{
+        return `
+          <div class="card ticket" style="margin-top:8px;padding:10px">
+            <div class="info">
+              <strong>${t.eventTitle}</strong>
+              <div class="small">${formatDate(t.date)} • ${t.time} • ${t.location}</div>
+              <div class="small">Ticket ID: <strong>${t.id}</strong></div>
+            </div>
+            <div style="width:120px;text-align:center">
+              <div id="q_${t.id}"></div>
+              <div style="margin-top:6px"><button class="btn" data-id="${t.id}" id="dl_${t.id}">Download</button></div>
+            </div>
+          </div>`;
+      }).join('');
+      openModal(html);
+
+      // generate QR codes and attach download handlers
+      tickets.forEach(t=>{
+        const el = document.getElementById('q_'+t.id);
+        if(el) new QRCode(el,{text:JSON.stringify({ticketId:t.id,event:t.eventTitle,owner:t.ownerName}),width:90,height:90});
+        const dl = document.getElementById('dl_'+t.id);
+        if(dl) dl.addEventListener('click',()=>downloadTicket(t));
+      });
+    }
+
+    function downloadTicket(t){
+      // create a printable ticket HTML
+      const html = `<!doctype html><html><head><meta charset=\"utf-8\"><title>Ticket ${t.id}</title></head><body><h2>${t.eventTitle}</h2><p>${formatDate(t.date)} • ${t.time}</p><p>Ticket ID: ${t.id}</p><p>Holder: ${t.ownerName} (${t.ownerEmail})</p></body></html>`;
+      const blob = new Blob([html],{type:'text/html'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = `ticket_${t.id}.html`; a.click(); URL.revokeObjectURL(url);
+    }
+
+    /* --------- Calendar (.ics) generation --------- */
+    function downloadICS(ev){
+      const dtstart = (ev.date + 'T' + ev.time.replace(':','') + '00');
+      const uidCal = uid(6)+'@eventbook.demo';
+      const ics = `BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//EventBook Demo//EN\nBEGIN:VEVENT\nUID:${uidCal}\nDTSTAMP:${formatICSDate(new Date())}\nDTSTART:${formatICSDate(new Date(ev.date+'T'+ev.time))}\nSUMMARY:${escapeICS(ev.title)}\nDESCRIPTION:${escapeICS(ev.desc)}\nLOCATION:${escapeICS(ev.location)}\nEND:VEVENT\nEND:VCALENDAR`;
+      const blob = new Blob([ics],{type:'text/calendar'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href=url; a.download = `${ev.title.replace(/\s+/g,'_')}.ics`; a.click(); URL.revokeObjectURL(url);
+    }
+    function formatICSDate(d){
+      const D = new Date(d);
+      function pad(n){return String(n).padStart(2,'0');}
+      return `${D.getUTCFullYear()}${pad(D.getUTCMonth()+1)}${pad(D.getUTCDate())}T${pad(D.getUTCHours())}${pad(D.getUTCMinutes())}${pad(D.getUTCSeconds())}Z`;
+    }
+    function escapeICS(s){ return s.replace(/,/g,'\,').replace(/\n/g,'\\n'); }
+
+    /* --------- Init on load --------- */
+    (function init(){
+      if(!getEvents().length) setEvents(SAMPLE_EVENTS.slice(0,3));
+      renderFilters(); renderEvents(); renderUserArea();
+    })();
+
+    // expose for debug
+    window.debug = {getEvents,getUsers,getTickets};
+  </script>
+</body>
+</html>
